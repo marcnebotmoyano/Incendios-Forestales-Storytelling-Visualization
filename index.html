@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Incendios forestales en España 2021 | Marc Nebot</title>
+    
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Lato:wght@300;400;700&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --primary: #d62828;
+            --secondary: #f77f00;
+            --bg-color: #fdfcf5;
+            --text-color: #333333;
+            --header-bg: #1a1a1a;
+            --card-bg: #ffffff;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Lato', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            line-height: 1.8;
+        }
+
+        h1, h2, h3 {
+            font-family: 'Playfair Display', serif;
+            color: #2b2d42;
+            margin-top: 0;
+        }
+
+        header {
+            background: linear-gradient(rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0.4)), url('https://images.unsplash.com/photo-1542273917363-3b1817f69a2d?auto=format&fit=crop&w=1920&q=80');
+            background-size: cover;
+            background-position: center;
+            background-attachment: fixed;
+            color: white;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 0 20px;
+        }
+
+        header h1 {
+            font-size: 4rem;
+            margin-bottom: 0.5rem;
+            color: #ffffff;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+
+        header p {
+            font-size: 1.5rem;
+            max-width: 700px;
+            margin-top: 0;
+            font-weight: 300;
+        }
+
+        .meta-info {
+            margin-top: 3rem;
+            font-size: 0.95rem;
+            opacity: 0.9;
+            border-top: 1px solid rgba(255,255,255,0.4);
+            padding-top: 1.5rem;
+            letter-spacing: 0.5px;
+        }
+
+        section {
+            padding: 5rem 10%;
+            min-height: 80vh;
+            border-bottom: 1px solid #e0e0e0;
+        }
+
+        .container {
+            max-width: 1100px;
+            margin: 0 auto;
+        }
+
+        .viz-container {
+            background: var(--card-bg);
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.05);
+            margin-top: 3rem;
+            position: relative;
+            border: 1px solid #eee;
+        }
+
+        .narrative-text {
+            max-width: 750px;
+            margin-bottom: 2rem;
+            font-size: 1.1rem;
+            color: #4a4a4a;
+        }
+
+        .narrative-text p {
+            margin-bottom: 1.5rem;
+        }
+
+        .narrative-text strong {
+            color: var(--primary);
+        }
+
+        #map {
+            height: 550px;
+            width: 100%;
+            border-radius: 8px;
+            z-index: 1;
+            border: 1px solid #ddd;
+        }
+
+        #time-chart {
+            height: 120px;
+            width: 100%;
+            margin-top: 15px;
+        }
+
+        #causes-chart, #scatter-chart {
+            height: 500px;
+            width: 100%;
+        }
+
+        .tooltip {
+            position: absolute;
+            background: rgba(30, 30, 30, 0.9);
+            color: white;
+            padding: 10px 14px;
+            border-radius: 6px;
+            pointer-events: none;
+            font-size: 0.85rem;
+            display: none;
+            z-index: 1000;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        footer {
+            background: #1a1a1a;
+            color: #ccc;
+            text-align: center;
+            padding: 4rem 2rem;
+            font-size: 0.9rem;
+        }
+
+        footer a {
+            color: var(--secondary);
+            text-decoration: none;
+            transition: color 0.3s;
+        }
+
+        footer a:hover {
+            color: #fff;
+            text-decoration: underline;
+        }
+
+        #loading {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 1.5rem;
+            font-family: 'Playfair Display', serif;
+            color: var(--header-bg);
+            z-index: 2000;
+            background: rgba(255,255,255,0.9);
+            padding: 20px 40px;
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="loading">Cargando datos...</div>
+    <div class="tooltip" id="main-tooltip"></div>
+
+    <header>
+        <h1>Incendios forestales en España</h1>
+        <p>Una exploración visual de los patrones, causas y consecuencias del fuego durante 2021.</p>
+        <div class="meta-info">
+            <strong>Autor:</strong> Marc Nebot i Moyano <br>
+            <strong>Máster:</strong> Data Science (UOC) &bull; <strong>Asignatura:</strong> Visualización de Datos
+        </div>
+    </header>
+
+    <section id="distribucion">
+        <div class="container">
+            <h2>1. La huella del fuego: distribución espacio-temporal</h2>
+            <div class="narrative-text">
+                <p>En 2021, el territorio español sufrió más de 9.000 incidentes registrados. Este mapa interactivo revela no solo la ubicación geográfica de cada evento, sino la magnitud del desastre ecológico.</p>
+                <p>Cada círculo representa un incendio; su tamaño es proporcional a la superficie forestal arrasada. Observa cómo, al filtrar por meses en el gráfico inferior, el fuego parece "migrar" de norte a sur siguiendo los patrones estacionales de sequía y temperatura.</p>
+            </div>
+            
+            <div class="viz-container">
+                <div id="map"></div>
+                <div id="time-chart"></div>
+                <p style="text-align: center; font-size: 0.85rem; color: #888; margin-top: 10px; font-style: italic;">Haz clic en las barras de los meses para filtrar el mapa interactivo.</p>
+            </div>
+        </div>
+    </section>
+
+    <section id="causas">
+        <div class="container">
+            <h2>2. ¿Por qué arde el monte?</h2>
+            <div class="narrative-text">
+                <p>Más allá de la ubicación, es crucial entender el origen. ¿Son actos vandálicos intencionados? ¿Descuidos en labores agrícolas?</p>
+                <p>Este gráfico desglosa las causas principales y el tipo de vegetación afectada. Las barras revelan una inquietante verdad sobre la incidencia humana frente a las causas naturales, y cómo el tipo de superficie (arbolada frente a matorral) varía drásticamente según la motivación del fuego.</p>
+            </div>
+            <div class="viz-container">
+                <div id="causes-chart"></div>
+            </div>
+        </div>
+    </section>
+
+    <section id="duracion">
+        <div class="container">
+            <h2>3. El factor tiempo: duración vs. destrucción</h2>
+            <div class="narrative-text">
+                <p>Existe la creencia popular de que un incendio prolongado es siempre sinónimo de gran devastación. Sin embargo, los datos muestran matices importantes.</p>
+                <p>Al comparar la duración (eje horizontal) con la superficie quemada (eje vertical), descubrimos incendios "explosivos": eventos que en muy pocas horas consumen grandes extensiones, frente a otros que arden durante días con un avance lento. Estos patrones son vitales para la gestión de emergencias.</p>
+            </div>
+            <div class="viz-container">
+                <div id="scatter-chart"></div>
+            </div>
+        </div>
+    </section>
+
+    <footer>
+        <p>Proyecto realizado para la práctica final de Visualización de Datos (UOC).</p>
+        <p>Fuente de datos: Estadística general de incendios forestales (MITECO) - Año 2021.</p>
+        <p><a href="https://github.com/marcnebotmoyano/Incendios-Forestales-Storytelling-Visualization" target="_blank">Ver código en Github</a></p>
+    </footer>
+
+    <script>
+        const DATA_URL = "incendios_2021_clean.csv";
+        let globalData = [];
+
+        const map = L.map('map').setView([40.4168, -3.7038], 5);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
+        }).addTo(map);
+
+        let layerGroup = L.layerGroup().addTo(map);
+
+        d3.csv(DATA_URL).then(data => {
+            data.forEach(d => {
+                d.Latitud = +d.Latitud;
+                d.Longitud = +d.Longitud;
+                d.SuperficieTotalForestal = +d.SuperficieTotalForestal;
+                d.SuperficieArbolada = +d.SuperficieArbolada;
+                d.SuperficieNoArbolada = +d.SuperficieNoArbolada;
+                d.Duracion_minutos = +d.Duracion_minutos;
+                d.Duracion_horas = d.Duracion_minutos / 60;
+                
+                const parseTime = d3.timeParse("%Y-%m-%d %H:%M:%S");
+                d.FechaObj = parseTime(d.Detectado);
+                d.Mes = d.FechaObj ? d.FechaObj.getMonth() : -1;
+
+                if(d.Causa && d.Causa.includes("]")) {
+                    d.CausaLimpia = d.Causa.split("]")[1].trim();
+                } else {
+                    d.CausaLimpia = d.Causa || "Desconocida";
+                }
+                
+                const causasComunes = ["Intencionado", "Negligencia", "Accidente", "Rayo", "Desconocida"];
+                if (d.CausaLimpia.includes("Intencionado")) d.CategoriaCausa = "Intencionado";
+                else if (d.CausaLimpia.includes("Rayo")) d.CategoriaCausa = "Rayo (Natural)";
+                else if (d.CausaLimpia.includes("Negligencia") || d.CausaLimpia.includes("Hogueras") || d.CausaLimpia.includes("Quema")) d.CategoriaCausa = "Negligencia/Accidente";
+                else d.CategoriaCausa = "Otros/Desconocido";
+            });
+
+            globalData = data.filter(d => d.Latitud && d.Longitud);
+            
+            document.getElementById('loading').style.display = 'none';
+
+            updateMap(globalData);
+            drawTimeChart(globalData);
+            drawCausesChart(globalData);
+            drawScatterChart(globalData);
+
+        }).catch(error => {
+            console.error("Error cargando datos:", error);
+            document.getElementById('loading').innerText = "Error cargando datos. Verifica la conexión.";
+        });
+
+        function updateMap(data) {
+            layerGroup.clearLayers();
+            
+            data.forEach(d => {
+                const radio = Math.sqrt(d.SuperficieTotalForestal) * 2 + 2; 
+                
+                const color = d.SuperficieTotalForestal > 100 ? '#d62828' :
+                              d.SuperficieTotalForestal > 10 ? '#f77f00' :
+                              '#fcbf49';
+
+                L.circleMarker([d.Latitud, d.Longitud], {
+                    radius: Math.min(radio, 25),
+                    fillColor: color,
+                    color: "#fff",
+                    weight: 0.5,
+                    opacity: 1,
+                    fillOpacity: 0.6
+                })
+                .bindPopup(`
+                    <div style="font-family: 'Lato', sans-serif;">
+                        <strong style="color:#d62828">${d.Municipio}</strong><br>
+                        <span style="font-size:0.9em; color:#666">${d.Detectado}</span><br>
+                        <hr style="border:0; border-top:1px solid #eee; margin:5px 0;">
+                        <strong>Sup. Quemada:</strong> ${d.SuperficieTotalForestal.toFixed(2)} ha<br>
+                        <strong>Causa:</strong> ${d.CausaLimpia}
+                    </div>
+                `)
+                .addTo(layerGroup);
+            });
+        }
+
+        function drawTimeChart(data) {
+            const container = d3.select("#time-chart");
+            container.selectAll("*").remove(); 
+            const width = container.node().getBoundingClientRect().width;
+            const height = 120;
+            const margin = {top: 10, right: 10, bottom: 25, left: 40};
+
+            const countsByMonth = d3.rollups(data, v => v.length, d => d.Mes)
+                                    .sort((a, b) => a[0] - b[0]);
+
+            const svg = container.append("svg")
+                .attr("width", width)
+                .attr("height", height);
+
+            const x = d3.scaleBand()
+                .domain(countsByMonth.map(d => d[0]))
+                .range([margin.left, width - margin.right])
+                .padding(0.2);
+
+            const y = d3.scaleLinear()
+                .domain([0, d3.max(countsByMonth, d => d[1])])
+                .range([height - margin.bottom, margin.top]);
+
+            const mesesNombres = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+
+            svg.selectAll("rect")
+                .data(countsByMonth)
+                .join("rect")
+                .attr("x", d => x(d[0]))
+                .attr("y", d => y(d[1]))
+                .attr("height", d => y(0) - y(d[1]))
+                .attr("width", x.bandwidth())
+                .attr("fill", "#2a9d8f")
+                .attr("rx", 3)
+                .style("cursor", "pointer")
+                .on("mouseover", function() { d3.select(this).attr("fill", "#d62828"); })
+                .on("mouseout", function() { d3.select(this).attr("fill", "#2a9d8f"); })
+                .on("click", (event, d) => {
+                    const filtered = globalData.filter(item => item.Mes === d[0]);
+                    updateMap(filtered);
+                });
+
+            svg.append("g")
+                .attr("transform", `translate(0,${height - margin.bottom})`)
+                .call(d3.axisBottom(x).tickFormat(d => mesesNombres[d]).tickSize(0))
+                .select(".domain").remove();
+                
+            svg.selectAll(".tick text")
+                .attr("dy", "10px")
+                .style("font-family", "Lato")
+                .style("font-size", "12px");
+        }
+
+        function drawCausesChart(data) {
+            const container = d3.select("#causes-chart");
+            container.selectAll("*").remove();
+            const width = container.node().getBoundingClientRect().width;
+            const height = 500;
+            const margin = {top: 40, right: 20, bottom: 100, left: 60};
+
+            const svg = container.append("svg")
+                .attr("width", width)
+                .attr("height", height);
+
+            const groups = d3.rollups(data, v => ({
+                Arbolada: d3.sum(v, d => d.SuperficieArbolada),
+                NoArbolada: d3.sum(v, d => d.SuperficieNoArbolada)
+            }), d => d.CategoriaCausa);
+
+            const keys = ["Arbolada", "NoArbolada"];
+            const groupData = groups.map(d => {
+                return { Causa: d[0], ...d[1] };
+            });
+
+            const x = d3.scaleBand()
+                .domain(groupData.map(d => d.Causa))
+                .range([margin.left, width - margin.right])
+                .padding(0.3);
+
+            const y = d3.scaleLinear()
+                .domain([0, d3.max(groupData, d => d.Arbolada + d.NoArbolada)])
+                .range([height - margin.bottom, margin.top]);
+
+            const color = d3.scaleOrdinal()
+                .domain(keys)
+                .range(["#264653", "#e9c46a"]); 
+
+            const stack = d3.stack().keys(keys)(groupData);
+
+            svg.append("g")
+                .selectAll("g")
+                .data(stack)
+                .join("g")
+                .attr("fill", d => color(d.key))
+                .selectAll("rect")
+                .data(d => d)
+                .join("rect")
+                .attr("x", d => x(d.data.Causa))
+                .attr("y", d => y(d[1]))
+                .attr("height", d => y(d[0]) - y(d[1]))
+                .attr("width", x.bandwidth());
+
+            svg.append("g")
+                .attr("transform", `translate(0,${height - margin.bottom})`)
+                .call(d3.axisBottom(x))
+                .selectAll("text")
+                .attr("transform", "translate(-10,10)rotate(-25)")
+                .style("text-anchor", "end")
+                .style("font-family", "Lato")
+                .style("font-size", "13px");
+
+            svg.append("g")
+                .attr("transform", `translate(${margin.left},0)`)
+                .call(d3.axisLeft(y).ticks(5));
+
+            const legend = svg.append("g")
+                .attr("transform", `translate(${width - 160}, ${margin.top})`);
+            
+            keys.forEach((key, i) => {
+                legend.append("rect")
+                    .attr("x", 0)
+                    .attr("y", i * 25)
+                    .attr("width", 18)
+                    .attr("height", 18)
+                    .attr("fill", color(key))
+                    .attr("rx", 3);
+                
+                legend.append("text")
+                    .attr("x", 25)
+                    .attr("y", i * 25 + 14)
+                    .text(key === "NoArbolada" ? "Matorral/Otros" : key)
+                    .style("font-size", "13px")
+                    .style("font-family", "Lato");
+            });
+        }
+
+        function drawScatterChart(data) {
+            const container = d3.select("#scatter-chart");
+            container.selectAll("*").remove();
+            const width = container.node().getBoundingClientRect().width;
+            const height = 500;
+            const margin = {top: 20, right: 30, bottom: 60, left: 70};
+
+            const svg = container.append("svg")
+                .attr("width", width)
+                .attr("height", height);
+
+            const plotData = data.filter(d => d.Duracion_horas < 100 && d.SuperficieTotalForestal < 500);
+
+            const x = d3.scaleLinear()
+                .domain([0, d3.max(plotData, d => d.Duracion_horas)])
+                .range([margin.left, width - margin.right]);
+
+            const y = d3.scaleLinear()
+                .domain([0, d3.max(plotData, d => d.SuperficieTotalForestal)])
+                .range([height - margin.bottom, margin.top]);
+
+            svg.append("g")
+                .selectAll("circle")
+                .data(plotData)
+                .join("circle")
+                .attr("cx", d => x(d.Duracion_horas))
+                .attr("cy", d => y(d.SuperficieTotalForestal))
+                .attr("r", 4)
+                .attr("fill", "#457b9d")
+                .attr("opacity", 0.6)
+                .style("mix-blend-mode", "multiply") 
+                .on("mouseover", (event, d) => {
+                    const tooltip = d3.select("#main-tooltip");
+                    tooltip.style("display", "block")
+                        .html(`<strong>${d.Municipio}</strong><br>Duración: ${d.Duracion_horas.toFixed(1)}h<br>Sup: ${d.SuperficieTotalForestal} ha`)
+                        .style("left", (event.pageX + 15) + "px")
+                        .style("top", (event.pageY - 15) + "px");
+                    d3.select(event.target).attr("r", 7).attr("opacity", 1);
+                })
+                .on("mouseout", (event) => {
+                    d3.select("#main-tooltip").style("display", "none");
+                    d3.select(event.target).attr("r", 4).attr("opacity", 0.6);
+                });
+
+            svg.append("g")
+                .attr("transform", `translate(0,${height - margin.bottom})`)
+                .call(d3.axisBottom(x));
+            
+            svg.append("text")
+                .attr("x", width / 2)
+                .attr("y", height - 15)
+                .attr("text-anchor", "middle")
+                .text("Duración del incendio (Horas)")
+                .style("font-family", "Lato")
+                .style("font-size", "14px");
+
+            svg.append("g")
+                .attr("transform", `translate(${margin.left},0)`)
+                .call(d3.axisLeft(y));
+
+            svg.append("text")
+                .attr("transform", "rotate(-90)")
+                .attr("y", 20)
+                .attr("x", -height / 2)
+                .attr("text-anchor", "middle")
+                .text("Superficie quemada (Hectáreas)")
+                .style("font-family", "Lato")
+                .style("font-size", "14px");
+        }
+    </script>
+</body>
+</html>
